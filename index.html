@@ -29,6 +29,7 @@
   .slot { width: 25vh; margin-right: 2vh; padding: 1vh 0; text-align: center; border-radius: 2vh; background: #2b3470; }
   .slot.wet { background: #3d7dff; }
   .slot .t { font-size: 4.5vh; color: #ffe14d; }
+  .slot .t .c { color: #fff; margin-left: 1vh; }
   .slot .i { font-size: 11vh; line-height: 1.1; }
   .slot .p { font-size: 5vh; }
   #rain { display: inline-block; font-size: 6vh; margin-top: 2vh; padding: 0.8vh 3vh; border-radius: 2vh; background: #2b3470; }
@@ -154,7 +155,7 @@
 
   function loadWeather() {
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
-      '&hourly=precipitation_probability,weather_code' +
+      '&hourly=precipitation_probability,weather_code,temperature_2m' +
       '&timezone=Asia%2FTokyo&forecast_days=1';
     var xhr = new XMLHttpRequest();
     xhr.open('GET', url);
@@ -164,19 +165,22 @@
       var j = JSON.parse(xhr.responseText);
       var probs = j.hourly.precipitation_probability;
       var codes = j.hourly.weather_code;
+      var temps = j.hourly.temperature_2m;
 
       var html = '', names = [], wet = [];
       for (var k = 0; k < SLOTS.length; k++) {
-        var sl = SLOTS[k], p = 0, c = 0;
+        var sl = SLOTS[k], p = 0, c = 0, tsum = 0;
         for (var hh = sl.from; hh <= sl.to; hh++) {
           if (probs[hh] > p) p = probs[hh];
           if (codes[hh] > c) c = codes[hh];
+          tsum += temps[hh];
         }
+        var temp = Math.round(tsum / (sl.to - sl.from + 1));
         var w = wx(c);
         if (p >= UMBRELLA) wet.push(sl.name);
         if (names[names.length - 1] !== w[0]) names.push(w[0]);
         html += '<div class="slot' + (p >= UMBRELLA ? ' wet' : '') + '">' +
-          '<div class="t">' + sl.name + '</div><div class="i">' + w[1] + '</div>' +
+          '<div class="t">' + sl.name + '<span class="c">' + temp + '°</span></div><div class="i">' + w[1] + '</div>' +
           '<div class="p">☂ ' + p + '%</div></div>';
       }
       document.getElementById('slots').innerHTML = html;
