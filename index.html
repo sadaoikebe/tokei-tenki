@@ -221,7 +221,7 @@
   var sHand = document.getElementById('sHand');
   var dateEl = document.getElementById('date');
   var digEl = document.getElementById('digital');
-  var WD = ['にち', 'げつ', 'か', 'すい', 'もく', 'きん', 'ど'];
+  var WD = ['日', '月', '火', '水', '木', '金', '土'];
   var lastDate = '';
 
   function pad(x) { return x < 10 ? '0' + x : '' + x; }
@@ -237,7 +237,7 @@
 
     digEl.innerHTML = h + ':' + pad(m) + '<span class="sec">' + pad(s) + '</span>';
 
-    var ds = (d.getMonth() + 1) + 'がつ ' + d.getDate() + 'にち';
+    var ds = (d.getMonth() + 1) + '月 ' + d.getDate() + '日';
     if (ds !== lastDate) {
       lastDate = ds;
       dateEl.innerHTML = ds + '<span class="wd">' + WD[d.getDay()] + 'ようび</span>';
@@ -264,9 +264,9 @@
 
   // 1にちを 3つの じかんたいで みる（いえを でるとき・かえるとき・ゆうがた）
   var SLOTS = [
-    { name: 'あさ', from: 7, to: 8 },
-    { name: '15じ', from: 14, to: 16 },
-    { name: '18じ', from: 17, to: 19 }
+    { name: '朝', from: 7, to: 8 },
+    { name: '15時', from: 14, to: 16 },
+    { name: '18時', from: 17, to: 19 }
   ];
   var UMBRELLA = 40; // この % いじょうの じかんたいが あれば かさ
 
