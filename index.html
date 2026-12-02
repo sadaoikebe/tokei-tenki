@@ -23,12 +23,15 @@
   #digital { font-size: 24vh; line-height: 1; letter-spacing: -0.5vh; font-variant-numeric: tabular-nums; }
   #digital .sec { font-size: 10vh; color: #7ee8ff; margin-left: 1.5vh; }
 
-  #weather { display: flex; align-items: center; margin-top: 3vh; }
-  #wicon { font-size: 20vh; line-height: 1; width: 22vh; text-align: center; }
-  #wbox { margin-left: 2vh; }
-  #wnow { font-size: 5vh; color: #7ee8ff; }
-  #wlabel { font-size: 9vh; line-height: 1.15; }
-  #rain { display: inline-block; font-size: 6vh; margin-top: 3vh; padding: 1vh 3vh; border-radius: 2vh; background: #2b3470; }
+  #today { font-size: 7.5vh; margin-top: 2.5vh; line-height: 1.1; }
+  #today .k { font-size: 4.5vh; color: #10163a; background: #7ee8ff; padding: 0 1.2vh; border-radius: 1.2vh; margin-right: 1.5vh; vertical-align: middle; }
+  #slots { display: flex; margin-top: 2vh; }
+  .slot { width: 25vh; margin-right: 2vh; padding: 1vh 0; text-align: center; border-radius: 2vh; background: #2b3470; }
+  .slot.wet { background: #3d7dff; }
+  .slot .t { font-size: 4.5vh; color: #ffe14d; }
+  .slot .i { font-size: 11vh; line-height: 1.1; }
+  .slot .p { font-size: 5vh; }
+  #rain { display: inline-block; font-size: 6vh; margin-top: 2vh; padding: 0.8vh 3vh; border-radius: 2vh; background: #2b3470; }
   #rain.umbrella { background: #3d7dff; }
   #status { position: absolute; right: 1.5vh; bottom: 1vh; font-size: 2.2vh; color: #6a74b5; font-weight: normal; }
 </style>
@@ -50,13 +53,8 @@
   <div id="right">
     <div id="date"></div>
     <div id="digital"></div>
-    <div id="weather">
-      <div id="wicon">…</div>
-      <div id="wbox">
-        <div id="wnow">いま</div>
-        <div id="wlabel">よみこみちゅう</div>
-      </div>
-    </div>
+    <div id="today"><span class="k">きょう</span><span id="tlabel">よみこみちゅう</span></div>
+    <div id="slots"></div>
     <div><span id="rain"></span></div>
   </div>
 </div>
@@ -132,24 +130,31 @@
   tick();
 
   // ---- 天気（Open-Meteo: 無料・APIキー不要）----
+  // WMO の天気コード → [なまえ, えもじ]。コードは だいたい「大きいほど わるい てんき」
   function wx(code) {
-    if (code === 0) return ['☀️', 'はれ'];
-    if (code <= 2) return ['🌤️', 'はれ ときどき くもり'];
-    if (code === 3) return ['☁️', 'くもり'];
-    if (code <= 48) return ['🌫️', 'きり'];
-    if (code <= 57) return ['🌦️', 'きりさめ'];
-    if (code <= 67) return ['☔', 'あめ'];
-    if (code <= 77) return ['⛄', 'ゆき'];
-    if (code <= 82) return ['☔', 'にわかあめ'];
-    if (code <= 86) return ['⛄', 'にわかゆき'];
-    return ['⛈️', 'かみなり'];
+    if (code <= 1) return ['はれ', '☀️'];
+    if (code === 2) return ['はれ', '🌤️'];
+    if (code <= 48) return ['くもり', '☁️'];
+    if (code <= 67) return ['あめ', '☔'];
+    if (code <= 77) return ['ゆき', '⛄'];
+    if (code <= 82) return ['あめ', '☔'];
+    if (code <= 86) return ['ゆき', '⛄'];
+    return ['かみなり', '⛈️'];
   }
+
+  // 1にちを 3つの じかんたいで みる（いえを でるとき・かえるとき・ゆうがた）
+  var SLOTS = [
+    { name: 'あさ', from: 7, to: 8 },
+    { name: '15じ', from: 14, to: 16 },
+    { name: '18じ', from: 17, to: 19 }
+  ];
+  var UMBRELLA = 40; // この % いじょうの じかんたいが あれば かさ
 
   var statusEl = document.getElementById('status');
 
   function loadWeather() {
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
-      '&current=weather_code&hourly=precipitation_probability' +
+      '&hourly=precipitation_probability,weather_code' +
       '&timezone=Asia%2FTokyo&forecast_days=1';
     var xhr = new XMLHttpRequest();
     xhr.open('GET', url);
@@ -157,25 +162,35 @@
     xhr.onload = function () {
       if (xhr.status !== 200) { statusEl.textContent = 'てんき エラー ' + xhr.status; return; }
       var j = JSON.parse(xhr.responseText);
-      var w = wx(j.current.weather_code);
-      document.getElementById('wicon').textContent = w[0];
-      document.getElementById('wlabel').textContent = w[1];
-
-      // いまから 18じ まで（がっこうに いるあいだ）で いちばん あめの かくりつが たかい じかん
-      var d = new Date();
       var probs = j.hourly.precipitation_probability;
-      var peak = -1, peakHour = d.getHours();
-      for (var hh = d.getHours(); hh <= 18; hh++) {
-        if (probs[hh] > peak) { peak = probs[hh]; peakHour = hh; }
+      var codes = j.hourly.weather_code;
+
+      var html = '', names = [], wet = [];
+      for (var k = 0; k < SLOTS.length; k++) {
+        var sl = SLOTS[k], p = 0, c = 0;
+        for (var hh = sl.from; hh <= sl.to; hh++) {
+          if (probs[hh] > p) p = probs[hh];
+          if (codes[hh] > c) c = codes[hh];
+        }
+        var w = wx(c);
+        if (p >= UMBRELLA) wet.push(sl.name);
+        if (names[names.length - 1] !== w[0]) names.push(w[0]);
+        html += '<div class="slot' + (p >= UMBRELLA ? ' wet' : '') + '">' +
+          '<div class="t">' + sl.name + '</div><div class="i">' + w[1] + '</div>' +
+          '<div class="p">☂ ' + p + '%</div></div>';
       }
+      document.getElementById('slots').innerHTML = html;
+      document.getElementById('tlabel').textContent = names.join(' → ');
+
       var rain = document.getElementById('rain');
-      if (peak >= 40) {
-        rain.innerHTML = '☂ かさ もっていこう！<br>' + peakHour + 'じごろ あめ ' + peak + '%';
+      if (wet.length) {
+        rain.textContent = '☂ かさ もっていこう！';
         rain.className = 'umbrella';
       } else {
-        rain.innerHTML = 'かさ いらない<br>あめ ' + Math.max(peak, 0) + '%';
+        rain.textContent = 'かさ いらない';
         rain.className = '';
       }
+      var d = new Date();
       statusEl.textContent = 'てんき ' + d.getHours() + ':' + pad(d.getMinutes()) + ' こうしん';
     };
     xhr.onerror = xhr.ontimeout = function () { statusEl.textContent = 'てんき よみこみ しっぱい'; };
