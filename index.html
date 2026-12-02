@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>とけい と てんき</title>
+<style>
+  /* 非力なテレビ向け: 影・ぼかし・アニメーションは使わない。色はベタ塗りで派手に。 */
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  body {
+    background: #10163a;
+    color: #fff;
+    font-family: "Noto Sans JP", "Hiragino Sans", sans-serif;
+    font-weight: bold;
+  }
+  #wrap { display: flex; width: 100vw; height: 100vh; align-items: center; }
+  #left { width: 50vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+  #analog { width: 92vh; height: 92vh; max-width: 48vw; max-height: 48vw; }
+  #right { width: 50vw; height: 100vh; display: flex; flex-direction: column; justify-content: center; }
+
+  #date { font-size: 6.5vh; color: #ffe14d; margin-bottom: 1vh; }
+  #date .wd { display: inline-block; padding: 0 1.5vh; margin-left: 1vh; border-radius: 1.5vh; color: #10163a; background: #ffe14d; }
+  #digital { font-size: 24vh; line-height: 1; letter-spacing: -0.5vh; font-variant-numeric: tabular-nums; }
+  #digital .sec { font-size: 10vh; color: #7ee8ff; margin-left: 1.5vh; }
+
+  #weather { display: flex; align-items: center; margin-top: 3vh; }
+  #wicon { font-size: 20vh; line-height: 1; width: 22vh; text-align: center; }
+  #wbox { margin-left: 2vh; }
+  #temp { font-size: 16vh; line-height: 1; color: #ff8a3d; }
+  #temp small { font-size: 7vh; }
+  #wlabel { font-size: 5.5vh; margin-top: 0.5vh; }
+  #minmax { font-size: 5vh; margin-top: 1vh; }
+  #minmax .hi { color: #ff6b6b; }
+  #minmax .lo { color: #6bc5ff; margin-left: 2vh; }
+  #rain { display: inline-block; font-size: 5.5vh; margin-top: 2vh; padding: 0.5vh 2.5vh; border-radius: 2vh; background: #2b3470; }
+  #rain.umbrella { background: #3d7dff; }
+  #status { position: absolute; right: 1.5vh; bottom: 1vh; font-size: 2.2vh; color: #6a74b5; font-weight: normal; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="left">
+    <svg id="analog" viewBox="-100 -100 200 200">
+      <circle r="97" fill="#ffffff"/>
+      <circle r="97" fill="none" stroke="#ff3d7f" stroke-width="6"/>
+      <g id="ticks"></g>
+      <g id="nums" font-size="17" font-weight="bold" text-anchor="middle" fill="#10163a"></g>
+      <line id="hHand" x1="0" y1="12" x2="0" y2="-48" stroke="#10163a" stroke-width="9" stroke-linecap="round"/>
+      <line id="mHand" x1="0" y1="14" x2="0" y2="-74" stroke="#2f6bff" stroke-width="6" stroke-linecap="round"/>
+      <line id="sHand" x1="0" y1="20" x2="0" y2="-82" stroke="#ff3d7f" stroke-width="2.5" stroke-linecap="round"/>
+      <circle r="6" fill="#ff3d7f"/>
+    </svg>
+  </div>
+  <div id="right">
+    <div id="date"></div>
+    <div id="digital"></div>
+    <div id="weather">
+      <div id="wicon">…</div>
+      <div id="wbox">
+        <div id="temp">--<small>℃</small></div>
+        <div id="wlabel">てんき よみこみちゅう</div>
+      </div>
+    </div>
+    <div id="minmax"></div>
+    <div><span id="rain"></span></div>
+  </div>
+</div>
+<div id="status"></div>
+
+<script>
+// 古い Android TV の WebView でも動くように、var / function だけで書いている。
+(function () {
+  var SVGNS = 'http://www.w3.org/2000/svg';
+
+  // 場所: URL の ?lat=..&lon=.. で変えられる（既定は大阪市天王寺区）
+  function param(name, def) {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1]) : def;
+  }
+  var LAT = param('lat', '34.654');
+  var LON = param('lon', '135.517');
+
+  // ---- アナログ時計の目盛りと数字（最初に一度だけ描く）----
+  var ticks = document.getElementById('ticks');
+  var nums = document.getElementById('nums');
+  for (var i = 0; i < 60; i++) {
+    var big = i % 5 === 0;
+    var t = document.createElementNS(SVGNS, 'line');
+    t.setAttribute('x1', 0); t.setAttribute('x2', 0);
+    t.setAttribute('y1', -90); t.setAttribute('y2', big ? -80 : -86);
+    t.setAttribute('stroke', big ? '#10163a' : '#9aa0c8');
+    t.setAttribute('stroke-width', big ? 3.5 : 1.5);
+    t.setAttribute('transform', 'rotate(' + (i * 6) + ')');
+    ticks.appendChild(t);
+  }
+  for (var n = 1; n <= 12; n++) {
+    var a = n * Math.PI / 6;
+    var tx = document.createElementNS(SVGNS, 'text');
+    tx.setAttribute('x', (Math.sin(a) * 66).toFixed(1));
+    tx.setAttribute('y', (-Math.cos(a) * 66 + 6).toFixed(1));
+    tx.textContent = n;
+    nums.appendChild(tx);
+  }
+
+  var hHand = document.getElementById('hHand');
+  var mHand = document.getElementById('mHand');
+  var sHand = document.getElementById('sHand');
+  var dateEl = document.getElementById('date');
+  var digEl = document.getElementById('digital');
+  var WD = ['にち', 'げつ', 'か', 'すい', 'もく', 'きん', 'ど'];
+  var lastDate = '';
+
+  function pad(x) { return x < 10 ? '0' + x : '' + x; }
+
+  // 1秒に1回だけ更新（なめらかな動きはさせない＝重くならない）
+  function tick() {
+    var d = new Date();
+    var h = d.getHours(), m = d.getMinutes(), s = d.getSeconds();
+
+    sHand.setAttribute('transform', 'rotate(' + (s * 6) + ')');
+    mHand.setAttribute('transform', 'rotate(' + (m * 6 + s * 0.1) + ')');
+    hHand.setAttribute('transform', 'rotate(' + ((h % 12) * 30 + m * 0.5) + ')');
+
+    digEl.innerHTML = h + ':' + pad(m) + '<span class="sec">' + pad(s) + '</span>';
+
+    var ds = (d.getMonth() + 1) + 'がつ ' + d.getDate() + 'にち';
+    if (ds !== lastDate) {
+      lastDate = ds;
+      dateEl.innerHTML = ds + '<span class="wd">' + WD[d.getDay()] + 'ようび</span>';
+    }
+
+    // 毎日 3:00 に再読み込み（ページを更新したら翌朝には反映される）
+    if (h === 3 && m === 0 && s === 0) { location.reload(); return; }
+
+    setTimeout(tick, 1000 - d.getMilliseconds() + 5);
+  }
+  tick();
+
+  // ---- 天気（Open-Meteo: 無料・APIキー不要）----
+  function wx(code) {
+    if (code === 0) return ['☀️', 'はれ'];
+    if (code <= 2) return ['🌤️', 'はれ ときどき くもり'];
+    if (code === 3) return ['☁️', 'くもり'];
+    if (code <= 48) return ['🌫️', 'きり'];
+    if (code <= 57) return ['🌦️', 'きりさめ'];
+    if (code <= 67) return ['☔', 'あめ'];
+    if (code <= 77) return ['⛄', 'ゆき'];
+    if (code <= 82) return ['☔', 'にわかあめ'];
+    if (code <= 86) return ['⛄', 'にわかゆき'];
+    return ['⛈️', 'かみなり'];
+  }
+
+  var statusEl = document.getElementById('status');
+
+  function loadWeather() {
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
+      '&current=temperature_2m,weather_code' +
+      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+      '&timezone=Asia%2FTokyo&forecast_days=1';
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', url);
+    xhr.timeout = 15000;
+    xhr.onload = function () {
+      if (xhr.status !== 200) { statusEl.textContent = 'てんき エラー ' + xhr.status; return; }
+      var j = JSON.parse(xhr.responseText);
+      var c = j.current, dly = j.daily;
+      var w = wx(c.weather_code);
+      document.getElementById('wicon').textContent = w[0];
+      document.getElementById('wlabel').textContent = w[1];
+      document.getElementById('temp').innerHTML = Math.round(c.temperature_2m) + '<small>℃</small>';
+      document.getElementById('minmax').innerHTML =
+        '<span class="hi">さいこう ' + Math.round(dly.temperature_2m_max[0]) + '℃</span>' +
+        '<span class="lo">さいてい ' + Math.round(dly.temperature_2m_min[0]) + '℃</span>';
+      var p = dly.precipitation_probability_max[0];
+      var rain = document.getElementById('rain');
+      rain.textContent = (p >= 40 ? '☂ かさ もっていこう！ ' : 'あめ ') + p + '%';
+      rain.className = p >= 40 ? 'umbrella' : '';
+      var d = new Date();
+      statusEl.textContent = 'てんき ' + d.getHours() + ':' + pad(d.getMinutes()) + ' こうしん';
+    };
+    xhr.onerror = xhr.ontimeout = function () { statusEl.textContent = 'てんき よみこみ しっぱい'; };
+    xhr.send();
+  }
+  loadWeather();
+  setInterval(loadWeather, 15 * 60 * 1000);
+
+  // リモコンの決定ボタンで全画面に（ブラウザが対応していれば）
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode !== 13 && e.keyCode !== 23) return;
+    var el = document.documentElement;
+    var fs = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (fs) fs.call(el);
+  });
+
+  // 画面を消さないようお願いする（対応していなければ何もしない）
+  function keepAwake() {
+    if (navigator.wakeLock && navigator.wakeLock.request) {
+      navigator.wakeLock.request('screen').then(null, function () {});
+    }
+  }
+  keepAwake();
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') keepAwake();
+  });
+})();
+</script>
+</body>
+</html>
