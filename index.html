@@ -26,13 +26,9 @@
   #weather { display: flex; align-items: center; margin-top: 3vh; }
   #wicon { font-size: 20vh; line-height: 1; width: 22vh; text-align: center; }
   #wbox { margin-left: 2vh; }
-  #temp { font-size: 16vh; line-height: 1; color: #ff8a3d; }
-  #temp small { font-size: 7vh; }
-  #wlabel { font-size: 5.5vh; margin-top: 0.5vh; }
-  #minmax { font-size: 5vh; margin-top: 1vh; }
-  #minmax .hi { color: #ff6b6b; }
-  #minmax .lo { color: #6bc5ff; margin-left: 2vh; }
-  #rain { display: inline-block; font-size: 5.5vh; margin-top: 2vh; padding: 0.5vh 2.5vh; border-radius: 2vh; background: #2b3470; }
+  #wnow { font-size: 5vh; color: #7ee8ff; }
+  #wlabel { font-size: 9vh; line-height: 1.15; }
+  #rain { display: inline-block; font-size: 6vh; margin-top: 3vh; padding: 1vh 3vh; border-radius: 2vh; background: #2b3470; }
   #rain.umbrella { background: #3d7dff; }
   #status { position: absolute; right: 1.5vh; bottom: 1vh; font-size: 2.2vh; color: #6a74b5; font-weight: normal; }
 </style>
@@ -57,11 +53,10 @@
     <div id="weather">
       <div id="wicon">…</div>
       <div id="wbox">
-        <div id="temp">--<small>℃</small></div>
-        <div id="wlabel">てんき よみこみちゅう</div>
+        <div id="wnow">いま</div>
+        <div id="wlabel">よみこみちゅう</div>
       </div>
     </div>
-    <div id="minmax"></div>
     <div><span id="rain"></span></div>
   </div>
 </div>
@@ -154,8 +149,7 @@
 
   function loadWeather() {
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON +
-      '&current=temperature_2m,weather_code' +
-      '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+      '&current=weather_code&hourly=precipitation_probability' +
       '&timezone=Asia%2FTokyo&forecast_days=1';
     var xhr = new XMLHttpRequest();
     xhr.open('GET', url);
@@ -163,19 +157,25 @@
     xhr.onload = function () {
       if (xhr.status !== 200) { statusEl.textContent = 'てんき エラー ' + xhr.status; return; }
       var j = JSON.parse(xhr.responseText);
-      var c = j.current, dly = j.daily;
-      var w = wx(c.weather_code);
+      var w = wx(j.current.weather_code);
       document.getElementById('wicon').textContent = w[0];
       document.getElementById('wlabel').textContent = w[1];
-      document.getElementById('temp').innerHTML = Math.round(c.temperature_2m) + '<small>℃</small>';
-      document.getElementById('minmax').innerHTML =
-        '<span class="hi">さいこう ' + Math.round(dly.temperature_2m_max[0]) + '℃</span>' +
-        '<span class="lo">さいてい ' + Math.round(dly.temperature_2m_min[0]) + '℃</span>';
-      var p = dly.precipitation_probability_max[0];
-      var rain = document.getElementById('rain');
-      rain.textContent = (p >= 40 ? '☂ かさ もっていこう！ ' : 'あめ ') + p + '%';
-      rain.className = p >= 40 ? 'umbrella' : '';
+
+      // いまから 18じ まで（がっこうに いるあいだ）で いちばん あめの かくりつが たかい じかん
       var d = new Date();
+      var probs = j.hourly.precipitation_probability;
+      var peak = -1, peakHour = d.getHours();
+      for (var hh = d.getHours(); hh <= 18; hh++) {
+        if (probs[hh] > peak) { peak = probs[hh]; peakHour = hh; }
+      }
+      var rain = document.getElementById('rain');
+      if (peak >= 40) {
+        rain.innerHTML = '☂ かさ もっていこう！<br>' + peakHour + 'じごろ あめ ' + peak + '%';
+        rain.className = 'umbrella';
+      } else {
+        rain.innerHTML = 'かさ いらない<br>あめ ' + Math.max(peak, 0) + '%';
+        rain.className = '';
+      }
       statusEl.textContent = 'てんき ' + d.getHours() + ':' + pad(d.getMinutes()) + ' こうしん';
     };
     xhr.onerror = xhr.ontimeout = function () { statusEl.textContent = 'てんき よみこみ しっぱい'; };
