@@ -100,12 +100,18 @@
   // ブラウザは さいしょに ボタンを おすまで おとを だせないので、けってい ボタンで ON にする。
   var LEAVE_H = 8, LEAVE_M = 0;          // しゅっぱつ 8:00
   var wetToday = false;                  // てんきで きまる（かさ が いるか）
-  var ANN = {                            // じこく → [チャイムの しゅるい, よみあげ]
+  var todayText = '';                    // 「はれ のち あめ」など
+  var ANN = {                            // じこく → [チャイムの しゅるい, よみあげ, おまけ]
+    '7:00': [1, 'おはよう！7時です。出発まで、あと1時間。', 'weather'],
+    '7:15': [1, '7時15分です。顔を洗って、着替えよう。'],
+    '7:20': [1, '7時20分です。朝ごはんを食べよう。', 'umbrella'],
     '7:30': [1, '7時30分です。出発まで、あと30分。'],
+    '7:40': [1, '7時40分です。歯みがきをしよう。'],
     '7:45': [1, '7時45分です。出発まで、あと15分。', 'umbrella'],
     '7:50': [1, 'あと10分。持ち物を確認しよう。'],
     '7:55': [2, 'あと5分。そろそろ、くつをはこう。'],
     '7:58': [3, 'あと2分！'],
+    '7:59': [3, 'あと1分！'],
     '8:00': [4, '8時です。いってらっしゃい！', 'umbrella']
   };
   var fired = {};
@@ -166,6 +172,7 @@
     if (!soundOn) return;
     var wait = chime(a[0]);
     var text = a[1];
+    if (a[2] === 'weather' && todayText) text += '今日の天気は、' + todayText + '。' + (wetToday ? '傘を持っていこう。' : '');
     if (a[2] === 'umbrella' && wetToday) text += '今日は、傘を持っていこう。';
     setTimeout(function () { say(text); }, wait * 1000);
   }
@@ -264,9 +271,9 @@
 
   // 1にちを 3つの じかんたいで みる（いえを でるとき・かえるとき・ゆうがた）
   var SLOTS = [
-    { name: '朝', from: 7, to: 8 },
-    { name: '15時', from: 14, to: 16 },
-    { name: '18時', from: 17, to: 19 }
+    { name: 'あさ', from: 7, to: 8 },
+    { name: '15じ', from: 14, to: 16 },
+    { name: '18じ', from: 17, to: 19 }
   ];
   var UMBRELLA = 40; // この % いじょうの じかんたいが あれば かさ
 
@@ -304,6 +311,7 @@
       }
       document.getElementById('slots').innerHTML = html;
       document.getElementById('tlabel').textContent = names.join(' → ');
+      todayText = names.join('、のち、');
 
       var rain = document.getElementById('rain');
       wetToday = wet.length > 0;
